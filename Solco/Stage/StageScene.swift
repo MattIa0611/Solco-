@@ -59,6 +59,9 @@ final class StageScene {
     @ObservationIgnored private var dragging = false
     @ObservationIgnored private var zoomStart: Float = 1
     @ObservationIgnored private var ticks = 0
+    /// Faccia verso cui il disco sta già girando, e lato da mostrare appena esce.
+    @ObservationIgnored private var turningTo: Int?
+    @ObservationIgnored private var pendingSide: String?
 
     @ObservationIgnored private let softTap = UIImpactFeedbackGenerator(style: .soft)
     @ObservationIgnored private let firmTap = UIImpactFeedbackGenerator(style: .rigid)
@@ -181,6 +184,8 @@ final class StageScene {
         spin = 0
         spinSpeed.jump(0)
         ticks = 0
+        turningTo = nil
+        pendingSide = nil
     }
 
     private func load(_ record: Record, disc index: Int) async {
@@ -253,7 +258,7 @@ final class StageScene {
             var material = PhysicallyBasedMaterial()
             material.baseColor = .init(tint: color, texture: pattern)
             material.metallic = .init(floatLiteral: 0)
-            material.specular = .init(floatLiteral: 0.26)
+            material.specular = .init(floatLiteral: 0.16)
             // Il riflesso si allunga di traverso ai solchi, come sul vinile vero.
             material.anisotropyLevel = .init(floatLiteral: 0.85)
             material.anisotropyAngle = .init(floatLiteral: 0)
@@ -334,6 +339,7 @@ final class StageScene {
         guard phase == .out else { return }
         flip.target += .pi
         settle = 1
+        turningTo = 1 - (turningTo ?? face)
         softTap.impactOccurred(intensity: 0.6)
     }
 
@@ -342,7 +348,12 @@ final class StageScene {
         guard let record, let index = record.sides.firstIndex(of: side) else { return }
         let wantedDisc = index / 2
         if wantedDisc != disc { choose(disc: wantedDisc) }
-        if phase == .out, index % 2 != face { turnOver() }
+        guard phase == .out else {
+            pendingSide = side
+            return
+        }
+        pendingSide = nil
+        if index % 2 != (turningTo ?? face) { turnOver() }
     }
 
     func choose(disc index: Int) {
@@ -363,6 +374,7 @@ final class StageScene {
         dragging = true
         angular = .zero
         settle = 0
+        turningTo = nil
         pull.speed = 26
         if phase == .closed { yaw.speed = 22; pitch.speed = 22 }
     }
@@ -546,6 +558,8 @@ final class StageScene {
         yaw.target = 0.16
         pitch.target = 0
         gape.target = 0.35
+        turningTo = nil
+        if let side = pendingSide { present(side: side) }
     }
 
     /// Inerzia dopo un lancio e scelta della faccia visibile.
@@ -562,6 +576,7 @@ final class StageScene {
         let normal = (tilt * simd_quatf(angle: flip.value, axis: [0, 1, 0])).act([0, 0, 1])
         let visible = normal.z >= 0 ? 0 : 1
         if abs(normal.z) > 0.12, visible != face { face = visible }
+        if turningTo == face { turningTo = nil }
     }
 
     private func startMotion() {

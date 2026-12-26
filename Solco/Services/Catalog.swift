@@ -84,6 +84,9 @@ actor Catalog {
             let found = try await discogsSearch(items, token: token)
             if !found.isEmpty { return found }
         }
+        // Ricerca naturale: "artista titolo" in qualsiasi ordine, con i vinili per primi.
+        let natural = try await musicBrainzSearch(words, natural: true)
+        if !natural.isEmpty { return natural }
         let safe = words.map { $0.isLetter || $0.isNumber ? $0 : " " }
         let vinyl = "format:vinyl OR format:\"12\\\" vinyl\" OR format:\"10\\\" vinyl\" OR format:\"7\\\" vinyl\""
         let found = try await musicBrainzSearch("(\(String(safe))) AND (\(vinyl))")
@@ -143,20 +146,32 @@ actor Catalog {
 
     /// MusicBrainz ammette una richiesta al secondo.
     private func musicBrainz<T: Decodable>(_ path: String, _ items: [URLQueryItem], as type: T.Type) async throws -> T {
-        let now = Date()
-        let slot = max(now, nextMusicBrainzSlot)
-        nextMusicBrainzSlot = slot.addingTimeInterval(1.05)
-        let delay = slot.timeIntervalSince(now)
-        if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
-
         var components = URLComponents(string: "https://musicbrainz.org/ws/2/\(path)")!
         components.queryItems = items + [URLQueryItem(name: "fmt", value: "json")]
-        let data = try await fetch(components.url!, headers: ["Accept": "application/json"])
-        return try decode(type, data)
+        // Quando è affollato rifiuta la richiesta: si riprova da soli, con attese crescenti.
+        for wait in [1.5, 3.0, 5.0] {
+            try await waitForSlot()
+            do {
+                return try decode(type, try await fetch(components.url!, headers: ["Accept": "application/json"]))
+            } catch CatalogError.busy {
+                try await Task.sleep(for: .seconds(wait))
+            }
+        }
+        try await waitForSlot()
+        return try decode(type, try await fetch(components.url!, headers: ["Accept": "application/json"]))
     }
 
-    private func musicBrainzSearch(_ query: String) async throws -> [Candidate] {
-        let items = [URLQueryItem(name: "query", value: query), URLQueryItem(name: "limit", value: "25")]
+    private func waitForSlot() async throws {
+        let now = Date()
+        let slot = max(now, nextMusicBrainzSlot)
+        nextMusicBrainzSlot = slot.addingTimeInterval(1.2)
+        let delay = slot.timeIntervalSince(now)
+        if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+    }
+
+    private func musicBrainzSearch(_ query: String, natural: Bool = false) async throws -> [Candidate] {
+        var items = [URLQueryItem(name: "query", value: query), URLQueryItem(name: "limit", value: natural ? "100" : "25")]
+        if natural { items.append(URLQueryItem(name: "dismax", value: "true")) }
         let result = try await musicBrainz("release/", items, as: MBSearch.self)
         let vinyl = result.releases.filter { release in
             (release.media ?? []).contains { ($0.format ?? "").localizedCaseInsensitiveContains("vinyl") }
