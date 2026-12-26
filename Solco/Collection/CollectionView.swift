@@ -50,7 +50,7 @@ struct CollectionView: View {
             Text(library.loadProblem ?? "")
         }
         #if DEBUG
-        .task { await Demo.run(library, path: $path) }
+        .task { await Demo.run(library, player, path: $path) }
         #endif
     }
 

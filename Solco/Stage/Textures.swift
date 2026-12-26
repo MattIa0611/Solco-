@@ -257,17 +257,17 @@ enum Painter {
         return draw(1024, 1024) { context in
             context.setFillColor(palette.paper.uiColor.cgColor)
             context.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024))
-            write(record.label ?? record.artist, CGRect(x: 232, y: 120, width: 560, height: 70), size: 46, weight: .bold,
+            write(record.label ?? record.artist, CGRect(x: 232, y: 120, width: 560, height: 84), size: 60, weight: .bold,
                   color: ink, align: .center)
-            write(record.title, CGRect(x: 172, y: 262, width: 680, height: 130), size: 48, weight: .semibold,
+            write(record.title, CGRect(x: 142, y: 226, width: 740, height: 156), size: 62, weight: .semibold,
                   color: ink, align: .center)
-            write(side, CGRect(x: 110, y: 450, width: 180, height: 130), size: 100, weight: .bold, color: ink,
+            write(side, CGRect(x: 90, y: 430, width: 220, height: 170), size: 132, weight: .bold, color: ink,
                   align: .center)
             let speed = record.rpm == 45 ? "45" : record.rpm == 78 ? "78" : "33⅓"
-            write("\(speed)\n\(record.catalogNumber ?? "")", CGRect(x: 700, y: 462, width: 230, height: 110), size: 34,
+            write("\(speed)\n\(record.catalogNumber ?? "")", CGRect(x: 690, y: 450, width: 260, height: 130), size: 44,
                   weight: .medium, color: ink, align: .center)
-            let list = record.tracks(onSide: side).prefix(9).map(\.title).joined(separator: "\n")
-            write(list, CGRect(x: 212, y: 640, width: 600, height: 240), size: 25, weight: .regular, color: ink,
+            let list = record.tracks(onSide: side).prefix(7).map(\.title).joined(separator: "\n")
+            write(list, CGRect(x: 182, y: 646, width: 660, height: 290), size: 34, weight: .regular, color: ink,
                   align: .center, spacing: 1)
             context.setStrokeColor(ink.withAlphaComponent(0.35).cgColor)
             context.setLineWidth(2)
@@ -277,24 +277,39 @@ enum Painter {
 
     /// Copertina sfocata e scurita, da mettere dietro alla scena.
     static func backdrop(_ image: CGImage) -> CGImage {
-        let small = draw(256, 256) { context in
-            context.translateBy(x: 0, y: 256)
+        let side = 512
+        let small = draw(CGFloat(side), CGFloat(side)) { context in
+            context.translateBy(x: 0, y: CGFloat(side))
             context.scaleBy(x: 1, y: -1)
-            context.draw(image, in: CGRect(x: 0, y: 0, width: 256, height: 256))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
         }
         let source = CIImage(cgImage: small)
         let blur = CIFilter.gaussianBlur()
         blur.inputImage = source.clampedToExtent()
-        blur.radius = 42
-        let tone = CIFilter.colorControls()
-        tone.inputImage = blur.outputImage
-        tone.saturation = 1.15
-        tone.brightness = -0.16
-        tone.contrast = 0.8
+        blur.radius = 80
         let context = CIContext(options: [.cacheIntermediates: false])
-        guard let output = tone.outputImage?.cropped(to: source.extent),
-              let result = context.createCGImage(output, from: source.extent) else { return small }
-        return result
+        guard let output = blur.outputImage?.cropped(to: source.extent),
+              let result = context.createCGImage(output, from: source.extent),
+              let pixels = Bitmap(result, side: side) else { return small }
+
+        // Scurito moltiplicando, così le tinte restano quelle della copertina. Una grana minima evita le bande.
+        var grain = Noise(11)
+        var bytes = [UInt8](repeating: 255, count: side * side * 4)
+        for y in 0..<side {
+            for x in 0..<side {
+                let c = pixels[x, y]
+                let gray = c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722
+                let dx = Double(x) / Double(side) - 0.5
+                let dy = Double(y) / Double(side) - 0.46
+                let shade = 0.46 * exp(-(dx * dx + dy * dy) * 5.5)
+                let i = (y * side + x) * 4
+                for channel in 0..<3 {
+                    let soft = (gray + (c[channel] - gray) * 0.8) * 255 * shade + Double(grain.next()) * 1.4
+                    bytes[i + channel] = UInt8(max(0, min(255, soft)))
+                }
+            }
+        }
+        return Painter.image(side, side, bytes)
     }
 
     // MARK: - Colori speciali, in coordinate polari (X = giro, Y = dal bordo all'etichetta)
@@ -341,10 +356,10 @@ enum Painter {
         case .splatter:
             var bytes = polar { _, _ in colors[0] }
             var noise = Noise(UInt64(colors.count) &* 97 &+ 5)
-            for drop in 0..<620 {
+            for drop in 0..<900 {
                 let color = colors[1 + drop % (colors.count - 1)]
-                let size = pow(noise.next(), 3) * 20 + 2
-                let length = size * (1.2 + noise.next() * 3)
+                let size = pow(noise.next(), 3) * 14 + 1.5
+                let length = size * (0.9 + noise.next() * 1.6)
                 let cx = Int(noise.next() * Float(width))
                 let cy = Int(noise.next() * Float(height))
                 let reach = Int(length) + 2
@@ -357,7 +372,7 @@ enum Painter {
                     for dx in -half...half {
                         let a = Float(dx) * radius / (size * 0.75)
                         let b = Float(dy) / length
-                        let wobble = Noise.value(Float(dx + cx) * 0.16, Float(row) * 0.09) * 0.7
+                        let wobble = Noise.value(Float(dx + cx) * 0.16, Float(row) * 0.13) * 0.45
                         guard a * a + b * b + wobble < 1 else { continue }
                         let column = (cx + dx + width * 2) % width
                         let i = (row * width + column) * 4

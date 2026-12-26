@@ -13,15 +13,15 @@ enum Studio {
     }
 
     private static let panels = [
-        Panel(azimuth: -0.95, elevation: 0.75, width: 0.42, height: 0.34, light: [7.0, 6.8, 6.4]),
-        Panel(azimuth: 1.20, elevation: 0.30, width: 0.10, height: 0.70, light: [8.0, 8.2, 8.8]),
+        Panel(azimuth: -0.95, elevation: 0.75, width: 0.28, height: 0.30, light: [9.0, 8.8, 8.3]),
+        Panel(azimuth: 1.20, elevation: 0.30, width: 0.09, height: 0.70, light: [9.0, 9.2, 9.8]),
         Panel(azimuth: 0.10, elevation: 1.15, width: 0.75, height: 0.12, light: [4.5, 4.5, 4.6]),
         Panel(azimuth: 2.70, elevation: 0.35, width: 0.50, height: 0.30, light: [2.6, 2.5, 2.3])
     ]
 
     /// Panorama HDR. La luce diffusa su una copertina frontale è normalizzata a `level`,
     /// così i colori stampati restano quelli dell'originale.
-    static func panorama(level: Float = 0.82) -> CGImage? {
+    static func panorama(level: Float = 1.34) -> CGImage? {
         let width = 512
         let height = 256
         var pixels = [Float](repeating: 1, count: width * height * 4)
@@ -32,7 +32,7 @@ enum Studio {
             for column in 0..<width {
                 // Il centro dell'immagine corrisponde alla direzione della camera (+Z).
                 let azimuth = ((Float(column) + 0.5) / Float(width) - 0.5) * 2 * .pi
-                var light = SIMD3<Float>(repeating: 0.30 + 0.22 * max(0, sin(elevation)))
+                var light = SIMD3<Float>(repeating: 0.20 + 0.16 * max(0, sin(elevation)))
                 for panel in panels {
                     let x = abs(azimuth - panel.azimuth) / panel.width
                     let y = abs(elevation - panel.elevation) / panel.height

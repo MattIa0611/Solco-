@@ -112,7 +112,7 @@ final class StageScene {
 
         // Una sola luce diretta, bassa: serve a far cadere l'ombra del disco sulla copertina.
         let key = DirectionalLight()
-        key.light.intensity = 650
+        key.light.intensity = 1040
         key.light.color = .white
         key.shadow = DirectionalLightComponent.Shadow(maximumDistance: 3, depthBias: 2)
         key.look(at: .zero, from: [-0.5, 0.9, 1.3], relativeTo: nil)
@@ -228,8 +228,8 @@ final class StageScene {
             material.baseColor = .init(tint: .white, texture: try await texture(image, .color))
             material.roughness = .init(floatLiteral: 0.5)
             material.metallic = .init(floatLiteral: 0)
-            material.specular = .init(floatLiteral: 0.25)
-            material.clearcoat = .init(floatLiteral: 0.25)
+            material.specular = .init(floatLiteral: 0.12)
+            material.clearcoat = .init(floatLiteral: 0.14)
             material.clearcoatRoughness = .init(floatLiteral: 0.22)
             return material
         }
@@ -253,12 +253,12 @@ final class StageScene {
             var material = PhysicallyBasedMaterial()
             material.baseColor = .init(tint: color, texture: pattern)
             material.metallic = .init(floatLiteral: 0)
-            material.specular = .init(floatLiteral: 0.75)
+            material.specular = .init(floatLiteral: 0.26)
             // Il riflesso si allunga di traverso ai solchi, come sul vinile vero.
             material.anisotropyLevel = .init(floatLiteral: 0.85)
             material.anisotropyAngle = .init(floatLiteral: 0)
             if look.translucent {
-                material.blending = .transparent(opacity: .init(floatLiteral: 0.78))
+                material.blending = .transparent(opacity: .init(floatLiteral: 0.88))
             }
             return material
         }
@@ -479,7 +479,7 @@ final class StageScene {
             distance.target = 1.2
         case .opening:
             sleevePosition.target = [-Self.retreat * pull.value - 0.01, 0, 0]
-            distance.target = 1.3 + 0.35 * pull.value
+            distance.target = 1.32 + 0.60 * pull.value
             tapWhileSliding()
             if pull.value > 0.97 { release() }
         case .out:
@@ -543,7 +543,7 @@ final class StageScene {
         lift.target = 1
         discPosition = Spring3([0, -0.055, 0.06], speed: 12)
         yaw.speed = 5
-        yaw.target = 0
+        yaw.target = 0.16
         pitch.target = 0
         gape.target = 0.35
     }

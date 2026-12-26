@@ -53,11 +53,14 @@ jobs:
           xcrun simctl boot "$DEVICE" && xcrun simctl bootstatus "$DEVICE"
           xcrun simctl install "$DEVICE" build/Debug-iphonesimulator/Solco.app
           mkdir -p schermate
-          for MODE in collection closed opening out splatter; do
+          for MODE in collection closed opening out splatter musica; do
             SIMCTL_CHILD_SOLCO_DEMO=$MODE xcrun simctl launch --terminate-running-process "$DEVICE" app.solco.vinili
             sleep 25
             xcrun simctl io "$DEVICE" screenshot "schermate/$MODE.png"
           done
+          SIMCTL_CHILD_SOLCO_DEMO=catalogo xcrun simctl launch --terminate-running-process "$DEVICE" app.solco.vinili
+          sleep 60
+          cp "$(xcrun simctl get_app_container "$DEVICE" app.solco.vinili data)/Documents/prova.txt" schermate/ || true
       - name: Salva le schermate nel ramo schermate
         run: |
           cd schermate
