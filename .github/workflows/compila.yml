@@ -29,8 +29,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" uscita/Solco.ipa --title "Solco ${{ github.run_number }}" --notes "Scarica Solco.ipa e installalo con Sideloadly."
+          gh release view ultima >/dev/null 2>&1 || gh release create ultima --title "Solco" --notes "Scarica Solco.ipa e installalo con Sideloadly."
+          gh release upload ultima uscita/Solco.ipa --clobber
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,8 +58,12 @@ jobs:
             sleep 25
             xcrun simctl io "$DEVICE" screenshot "schermate/$MODE.png"
           done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: schermate
-          path: schermate
+      - name: Salva le schermate nel ramo schermate
+        run: |
+          cd schermate
+          for F in *.png; do sips -Z 1600 -s format jpeg -s formatOptions 90 "$F" --out "${F%.png}.jpg" >/dev/null; done
+          rm -f *.png
+          git init -q -b schermate
+          git add -A
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Schermate di ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" schermate
