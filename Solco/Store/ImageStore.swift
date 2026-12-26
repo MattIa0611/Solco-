@@ -70,8 +70,8 @@ struct CoverImage: View {
                 }
             }
             .clipped()
-            .task(id: record.hasFront) {
-                guard image == nil, record.hasFront else { return }
+            .task(id: record) {
+                guard record.hasFront else { return }
                 image = await ImageStore.shared.thumbnail(record.id)
             }
             .accessibilityHidden(true)

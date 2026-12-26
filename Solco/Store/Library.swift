@@ -63,10 +63,17 @@ final class Library {
         return record
     }
 
-    func setFront(_ data: Data, for id: UUID) {
-        guard (try? data.write(to: Folders.front(id), options: .atomic)) != nil else { return }
+    /// Sostituisce le foto con la scansione della copertina che l'utente ha in mano.
+    func setCover(front: Data?, back: Data?, for id: UUID) {
+        let savedFront = front.map { (try? $0.write(to: Folders.front(id), options: .atomic)) != nil } ?? false
+        let savedBack = back.map { (try? $0.write(to: Folders.back(id), options: .atomic)) != nil } ?? false
+        guard savedFront || savedBack else { return }
         ImageStore.shared.forget(id)
-        update(id) { $0.hasFront = true }
+        update(id) { record in
+            if savedFront { record.hasFront = true }
+            if savedBack { record.hasBack = true }
+            record.coverVersion = (record.coverVersion ?? 0) + 1
+        }
     }
 
     func update(_ id: UUID, _ change: (inout Record) -> Void) {

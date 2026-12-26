@@ -27,6 +27,8 @@ struct ScannerView: View {
     @State private var manual = false
     @State private var typed = ""
     @State private var work: Task<Void, Never>?
+    @State private var editions: [Candidate] = []
+    @State private var scanningCover: Record?
 
     var body: some View {
         ZStack {
@@ -59,6 +61,15 @@ struct ScannerView: View {
             Button("Annulla", role: .cancel) {}
         } message: {
             Text("Scrivi le cifre sotto il codice a barre, oppure artista e titolo.")
+        }
+        .fullScreenCover(item: $scanningCover) { record in
+            CoverScanner { front, back in
+                library.setCover(front: front, back: back, for: record.id)
+                if let updated = library.record(record.id) { step = .added(updated) }
+                scanningCover = nil
+                Task { access = await camera.start() }
+            }
+            .ignoresSafeArea()
         }
         .sensoryFeedback(trigger: step) { _, new in
             switch new {
@@ -178,7 +189,7 @@ struct ScannerView: View {
             HStack(spacing: 14) {
                 CoverImage(record: record)
                     .id(record.id)
-                    .frame(width: 76, height: 76)
+                    .frame(width: 112, height: 112)
                     .clipShape(.rect(cornerRadius: 6))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.subheadline).foregroundStyle(.secondary)
@@ -187,16 +198,9 @@ struct ScannerView: View {
                 }
                 Spacer(minLength: 0)
             }
+            if undo { coverCheck(record) }
             HStack {
                 Button("Scansiona un altro") { reset() }.buttonStyle(.glass)
-                if undo {
-                    Button("Annulla", systemImage: "arrow.uturn.backward") {
-                        library.remove(record.id)
-                        reset()
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                }
                 Spacer()
                 Button("Apri") {
                     dismiss()
@@ -207,10 +211,40 @@ struct ScannerView: View {
         }
     }
 
+    /// La copertina deve essere quella che l'utente ha in mano: qui può confrontarla e correggerla.
+    @ViewBuilder
+    private func coverCheck(_ record: Record) -> some View {
+        if !record.hasFront {
+            Text("Il catalogo non ha la foto di questa edizione.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        Menu(record.hasFront ? "La copertina non è uguale alla tua?" : "Aggiungi la copertina") {
+            if CoverScanner.isAvailable {
+                Button("Scansiona la mia copertina", systemImage: "viewfinder") {
+                    camera.stop()
+                    scanningCover = record
+                }
+            }
+            if editions.count > 1 {
+                Button("Scegli un'altra edizione", systemImage: "square.stack") {
+                    library.remove(record.id)
+                    step = .choosing(editions)
+                }
+            }
+            Button("Togli dalla collezione", systemImage: "trash", role: .destructive) {
+                library.remove(record.id)
+                reset()
+            }
+        }
+        .font(.subheadline.weight(.medium))
+        .buttonStyle(.glass)
+    }
+
     private func chooser(_ list: [Candidate]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Quale edizione hai?").font(.headline)
-            Text("Confronta anno, etichetta e colore: da questi dipende l'aspetto del disco.")
+            Text("Confronta copertina, anno, etichetta e colore con il disco che hai in mano.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             ScrollView {
@@ -268,6 +302,7 @@ struct ScannerView: View {
             do {
                 let list = try await query()
                 guard !Task.isCancelled else { return }
+                editions = list
                 if list.isEmpty {
                     step = .notFound
                 } else if list.count == 1, barcode != nil {
@@ -310,7 +345,7 @@ private struct CandidateRow: View {
             } placeholder: {
                 Rectangle().fill(.quaternary)
             }
-            .frame(width: 54, height: 54)
+            .frame(width: 72, height: 72)
             .clipShape(.rect(cornerRadius: 5))
 
             VStack(alignment: .leading, spacing: 2) {

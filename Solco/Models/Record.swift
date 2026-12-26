@@ -31,6 +31,8 @@ struct Record: Codable, Identifiable, Hashable, Sendable {
     var tracks: [Track]
     var hasFront = false
     var hasBack = false
+    /// Cresce quando si scansiona la propria copertina, così tutte le schermate si aggiornano.
+    var coverVersion: Int?
     var addedAt = Date()
 
     var sides: [String] {

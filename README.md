@@ -20,4 +20,5 @@ In **Impostazioni** nell'app aggiungi un token personale gratuito di Discogs. Se
 
 - L'etichetta al centro del disco è composta dall'app con i dati dell'edizione, non è una foto.
 - Splatter e marmorizzati usano i colori dichiarati, ma il disegno è generato: nessun catalogo descrive quello della tua copia.
+- Le foto arrivano solo dall'edizione esatta. Se mancano o sono diverse dalla tua, usa **Scansiona la tua copertina**.
 - Se manca la scansione del retro, l'app ne compone uno con l'elenco dei brani.

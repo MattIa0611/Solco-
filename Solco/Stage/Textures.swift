@@ -22,12 +22,21 @@ struct StageImages: @unchecked Sendable {
     var backdrop: CGImage
 
     static func sleeve(for record: Record) -> StageImages {
-        let cover = record.hasFront ? ImageStore.decode(Folders.front(record.id), maxPixels: 2048) : nil
+        let cover = record.hasFront ? ImageStore.decode(Folders.front(record.id), maxPixels: 2048).map(squared) : nil
         let palette = Palette(cover)
         let front = cover ?? Painter.placeholder(record)
-        let back = (record.hasBack ? ImageStore.decode(Folders.back(record.id), maxPixels: 2048) : nil)
+        let back = (record.hasBack ? ImageStore.decode(Folders.back(record.id), maxPixels: 2048).map(squared) : nil)
             ?? Painter.backCover(record, palette)
         return StageImages(front: front, back: back, spine: palette.edge.uiColor, backdrop: Painter.backdrop(front))
+    }
+
+    /// Le foto molto più larghe o alte vengono ritagliate al centro invece di essere deformate.
+    private static func squared(_ image: CGImage) -> CGImage {
+        let ratio = Double(image.width) / Double(image.height)
+        guard abs(ratio - 1) > 0.12 else { return image }
+        let side = min(image.width, image.height)
+        let area = CGRect(x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side)
+        return image.cropping(to: area) ?? image
     }
 
     static func disc(_ index: Int, of record: Record, cover: CGImage?) -> Disc {

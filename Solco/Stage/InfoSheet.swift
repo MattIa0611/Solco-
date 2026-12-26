@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 
 struct InfoSheet: View {
@@ -12,7 +11,7 @@ struct InfoSheet: View {
     @State private var importing = false
     @State private var problem: String?
     @State private var confirming = false
-    @State private var photo: PhotosPickerItem?
+    @State private var scanningCover = false
 
     var body: some View {
         NavigationStack {
@@ -58,24 +57,23 @@ struct InfoSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .onChange(of: photo) { _, item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self) { library.setFront(data, for: id) }
+        .fullScreenCover(isPresented: $scanningCover) {
+            CoverScanner { front, back in
+                library.setCover(front: front, back: back, for: id)
+                scanningCover = false
             }
+            .ignoresSafeArea()
         }
     }
 
     private func music(_ record: Record) -> some View {
         Section {
             Button("Importa file o una cartella", systemImage: "square.and.arrow.down") { importing = true }
-            if !record.hasFront {
-                PhotosPicker(selection: $photo, matching: .images) {
-                    Label("Aggiungi la foto della tua copertina", systemImage: "photo")
-                }
+            if CoverScanner.isAvailable {
+                Button("Scansiona la tua copertina", systemImage: "viewfinder") { scanningCover = true }
             }
         } footer: {
-            Text("I file vengono copiati nell'app e abbinati ai brani dal titolo o dal numero.")
+            Text("I file vengono copiati nell'app e abbinati ai brani dal titolo o dal numero. Per la copertina inquadra il fronte e poi, se vuoi, il retro.")
         }
     }
 

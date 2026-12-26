@@ -178,8 +178,30 @@ actor Catalog {
         })
     }
 
+    private func scans(of id: String) async -> (front: Data?, back: Data?) {
+        async let front = image("https://coverartarchive.org/release/\(id)/front-1200")
+        async let back = image("https://coverartarchive.org/release/\(id)/back-1200")
+        return (await front, await back)
+    }
+
+    /// Un'altra scheda della stessa stampa: devono coincidere codice a barre, numero di catalogo e anno.
+    private func sameEdition(as record: Record, excluding id: String?) async -> String? {
+        guard let barcode = record.barcode, !barcode.isEmpty,
+              let number = record.catalogNumber.map(Self.plain), !number.isEmpty, let year = record.year,
+              let list = try? await musicBrainzSearch("barcode:(\(Self.variants(of: barcode).joined(separator: " OR ")))")
+        else { return nil }
+        for item in list {
+            guard case .musicBrainz(let other) = item.source, other != id, item.year == year,
+                  item.catalogNumber.map(Self.plain) == number else { continue }
+            return other
+        }
+        return nil
+    }
+
+    private static func plain(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+
     private func loadMusicBrainz(_ id: String, candidate: Candidate, barcode: String?) async throws -> CatalogRecord {
-        let include = URLQueryItem(name: "inc", value: "recordings+artist-credits+labels+release-groups")
+        let include = URLQueryItem(name: "inc", value: "recordings+artist-credits+labels")
         let release = try await musicBrainz("release/\(id)", [include], as: MBRelease.self)
 
         var tracks: [Track] = []
@@ -204,13 +226,12 @@ actor Catalog {
         record.format = release.formatText
         record.sourceURL = "https://musicbrainz.org/release/\(id)"
 
-        let archive = "https://coverartarchive.org"
-        async let ownFront = image("\(archive)/release/\(id)/front-1200")
-        async let ownBack = image("\(archive)/release/\(id)/back-1200")
-        var front = await ownFront
-        let back = await ownBack
-        if front == nil, let group = release.releaseGroup?.id {
-            front = await image("\(archive)/release-group/\(group)/front-1200")
+        // Mai la copertina generica dell'album: potrebbe essere di un'altra stampa.
+        var (front, back) = await scans(of: id)
+        if front == nil, let twin = await sameEdition(as: record, excluding: id) {
+            let other = await scans(of: twin)
+            front = other.front
+            back = back ?? other.back
         }
         return CatalogRecord(record: record, front: front, back: back)
     }
@@ -278,17 +299,10 @@ actor Catalog {
         }.joined(separator: " + ")
         record.sourceURL = "https://www.discogs.com/release/\(id)"
 
-        // Le immagini Discogs sono piccole: se la stessa edizione ha una scansione migliore, si usa quella.
+        // Le immagini Discogs sono piccole: la scansione grande si usa solo se è della stessa identica edizione.
         var front: Data?
         var back: Data?
-        if let barcode,
-           let twin = try? await musicBrainzSearch("barcode:(\(Self.variants(of: barcode).joined(separator: " OR ")))").first,
-           case .musicBrainz(let twinID) = twin.source {
-            async let twinFront = image("https://coverartarchive.org/release/\(twinID)/front-1200")
-            async let twinBack = image("https://coverartarchive.org/release/\(twinID)/back-1200")
-            front = await twinFront
-            back = await twinBack
-        }
+        if let twin = await sameEdition(as: record, excluding: nil) { (front, back) = await scans(of: twin) }
         let images = release.images ?? []
         if front == nil {
             front = await image((images.first { $0.type == "primary" } ?? images.first)?.uri)
@@ -365,7 +379,6 @@ private struct MBRelease: Decodable {
     }
     struct Medium: Decodable { var format: String?; var tracks: [MBTrack]? }
     struct MBTrack: Decodable { var number: String?; var title: String; var length: Int? }
-    struct Group: Decodable { var id: String }
 
     var id: String
     var title: String
@@ -376,13 +389,11 @@ private struct MBRelease: Decodable {
     var artistCredit: [Credit]?
     var labelInfo: [LabelInfo]?
     var media: [Medium]?
-    var releaseGroup: Group?
 
     enum CodingKeys: String, CodingKey {
         case id, title, disambiguation, date, country, barcode, media
         case artistCredit = "artist-credit"
         case labelInfo = "label-info"
-        case releaseGroup = "release-group"
     }
 
     var artistName: String { (artistCredit ?? []).map { $0.name + ($0.joinphrase ?? "") }.joined() }
